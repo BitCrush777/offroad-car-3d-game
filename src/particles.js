@@ -4,6 +4,7 @@ import {
   clamp,
   getGraphicsPreset,
 } from "./config.js";
+import { getTextureLibrary } from "./textures.js";
 
 const UP = new THREE.Vector3(0, 1, 0);
 const LOCAL_FORWARD = new THREE.Vector3(0, 0, -1);
@@ -25,6 +26,7 @@ const PRESET = {
     lift: [0.7, 2.0],
     spread: 0.9,
     speedBias: 0.28,
+    textureKey: "particleDust",
   },
   [KIND.MUD]: {
     color: PARTICLES.mudColor,
@@ -36,6 +38,7 @@ const PRESET = {
     lift: [1.3, 2.8],
     spread: 1.4,
     speedBias: 0.48,
+    textureKey: "particleMud",
   },
   [KIND.WATER]: {
     color: PARTICLES.waterColor,
@@ -47,38 +50,20 @@ const PRESET = {
     lift: [2.1, 4.1],
     spread: 1.6,
     speedBias: 0.55,
+    textureKey: "particleWater",
   },
 };
-
-function makeSpriteTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext("2d");
-  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gradient.addColorStop(0, "rgba(255,255,255,1)");
-  gradient.addColorStop(0.42, "rgba(255,255,255,0.8)");
-  gradient.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 64, 64);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
 
 function srgbColor(hex) {
   return new THREE.Color(hex).convertLinearToSRGB();
 }
 
 /**
- * Pooled tyre spray: one Points draw call, per-particle size/alpha/colour.
+ * Pooled tyre spray: one Points draw call with soft alpha sprites.
  * Dust, mud clods and water splashes share the pool so the cap is exact.
  */
 export class ParticleSystem {
   constructor(parent) {
-    // Buffers are sized for the highest tier once; changing quality only
-    // moves the active pool cap, so presets can switch live with no allocation
-    // hitch and no leaked geometry on restart.
     this.maxCap = Math.max(
       PARTICLES.desktopCap,
       PARTICLES.mobileCap,
@@ -94,6 +79,7 @@ export class ParticleSystem {
       size: 0.1, growth: 0,
       gravity: 0, drag: 0,
       r: 1, g: 1, b: 1,
+      kind: KIND.DUST,
     }));
     this.count = 0;
     this.emitAccumulator = [0, 0, 0, 0];
@@ -103,6 +89,16 @@ export class ParticleSystem {
     this.alphas = new Float32Array(this.maxCap);
     this.colors = new Float32Array(this.maxCap * 3);
 
+    // Use soft particle textures from TextureLibrary
+    const textures = getTextureLibrary();
+    const dustTex = textures.get("particleDust");
+    const mudTex = textures.get("particleMud");
+    const waterTex = textures.get("particleWater");
+    const softTex = textures.get("particleSoft");
+
+    // Create a texture atlas or use the soft texture as fallback
+    const defaultTex = softTex?.map ?? dustTex?.map;
+
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute("aSize", new THREE.BufferAttribute(this.sizes, 1).setUsage(THREE.DynamicDrawUsage));
@@ -111,7 +107,7 @@ export class ParticleSystem {
 
     const material = new THREE.ShaderMaterial({
       uniforms: {
-        uMap: { value: makeSpriteTexture() },
+        uMap: { value: defaultTex },
       },
       transparent: true,
       depthWrite: false,
@@ -149,6 +145,7 @@ export class ParticleSystem {
     parent.add(this.points);
     this.geometry = geometry;
     this.material = material;
+    this.textures = textures;
     this.scratch = {
       forward: new THREE.Vector3(),
       backward: new THREE.Vector3(),
@@ -281,8 +278,9 @@ export class ParticleSystem {
     particle.growth = preset.growth;
     particle.gravity = preset.gravity;
     particle.drag = preset.drag;
+    particle.kind = kind;
 
-    const color = this.scratch.color.copy(presetColor(preset)).multiplyScalar(0.82 + Math.random() * 0.32);
+    const color = this.scratch.color.copy(srgbColor(preset.color)).multiplyScalar(0.82 + Math.random() * 0.32);
     particle.r = color.r;
     particle.g = color.g;
     particle.b = color.b;
@@ -338,16 +336,13 @@ export class ParticleSystem {
       this.geometry.attributes.aColor.needsUpdate = true;
     }
   }
-}
 
-const PRESET_COLORS = {
-  [KIND.DUST]: srgbColor(PARTICLES.dustColor),
-  [KIND.MUD]: srgbColor(PARTICLES.mudColor),
-  [KIND.WATER]: srgbColor(PARTICLES.waterColor),
-};
-
-function presetColor(preset) {
-  if (preset === PRESET[KIND.DUST]) return PRESET_COLORS[KIND.DUST];
-  if (preset === PRESET[KIND.MUD]) return PRESET_COLORS[KIND.MUD];
-  return PRESET_COLORS[KIND.WATER];
+  dispose() {
+    if (this.points) {
+      this.points.parent?.remove(this.points);
+      this.geometry.dispose();
+      this.material.dispose();
+      this.points = null;
+    }
+  }
 }

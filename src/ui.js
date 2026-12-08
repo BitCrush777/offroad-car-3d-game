@@ -4,6 +4,7 @@ import {
   ENGINE,
   HUD,
   INCLINOMETER,
+  TIME_OF_DAY_ORDER,
   clamp,
   damp,
 } from "./config.js";
@@ -219,6 +220,16 @@ export class GameUI extends EventTarget {
       this.el.guideButton.blur();
     });
 
+    // Time-of-Day buttons in graphics modal
+    const todButtons = [...document.querySelectorAll("[data-tod]")];
+    for (const button of todButtons) {
+      button.addEventListener("click", () => {
+        this.dispatchEvent(new CustomEvent("todchange", { detail: { preset: button.dataset.tod } }));
+        this.#refreshTodButtons();
+        button.blur();
+      });
+    }
+
     this.el.lightsButton?.addEventListener("click", () => {
       this.input.toggleHeadlights?.();
       this.el.lightsButton.blur();
@@ -339,6 +350,19 @@ export class GameUI extends EventTarget {
     button.classList.toggle("is-locked", locked);
     const state = button.querySelector(".diff-state");
     if (state) state.textContent = locked ? "LOCKED" : "OPEN";
+  }
+
+  #refreshTodButtons() {
+    const todButtons = [...document.querySelectorAll("[data-tod]")];
+    for (const button of todButtons) {
+      const pressed = button.dataset.tod === this.currentTod;
+      button.setAttribute("aria-pressed", String(pressed));
+    }
+  }
+
+  updateTimeOfDayLabel(tod) {
+    this.currentTod = tod;
+    this.#refreshTodButtons();
   }
 
   setTouchUI(active, fromUser = false) {

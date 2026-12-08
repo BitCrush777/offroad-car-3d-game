@@ -13,6 +13,66 @@ export const DEVICE = {
   isTouch: MAX_TOUCH_POINTS > 0 || COARSE_POINTER,
 };
 
+/** Time-of-Day lighting presets. */
+export const TIME_OF_DAY = {
+  GOLDEN_HOUR: {
+    label: "GOLDEN HOUR",
+    sunElevation: 14,       // degrees above horizon
+    sunAzimuth: 135,        // degrees, 0=north, 90=east
+    turbidity: 6.5,
+    rayleigh: 2.2,
+    mieCoefficient: 0.008,
+    mieDirectionalG: 0.86,
+    sunColor: 0xffe1b8,
+    sunIntensity: 3.2,
+    hemiSky: 0x87b8e8,
+    hemiGround: 0x2a241b,
+    hemiIntensity: 0.65,
+    fogColor: 0xd4c0a0,
+    fogDensity: 0.0035,
+    exposure: 1.08,
+    envIntensity: 1.0,
+  },
+  HUMID_MIDDAY: {
+    label: "HUMID MIDDAY",
+    sunElevation: 68,
+    sunAzimuth: 25,
+    turbidity: 8.0,
+    rayleigh: 3.0,
+    mieCoefficient: 0.012,
+    mieDirectionalG: 0.75,
+    sunColor: 0xfffff0,
+    sunIntensity: 4.2,
+    hemiSky: 0xa8d0e8,
+    hemiGround: 0x3d3528,
+    hemiIntensity: 0.75,
+    fogColor: 0xc8d8e8,
+    fogDensity: 0.0045,
+    exposure: 1.0,
+    envIntensity: 1.0,
+  },
+  STORMY_OVERCAST: {
+    label: "STORMY OVERCAST",
+    sunElevation: 35,
+    sunAzimuth: 200,
+    turbidity: 12.0,
+    rayleigh: 4.5,
+    mieCoefficient: 0.02,
+    mieDirectionalG: 0.6,
+    sunColor: 0xb8c8d0,
+    sunIntensity: 1.8,
+    hemiSky: 0x6a7a8a,
+    hemiGround: 0x2a2a2e,
+    hemiIntensity: 0.45,
+    fogColor: 0x5a6a7a,
+    fogDensity: 0.0065,
+    exposure: 0.85,
+    envIntensity: 0.6,
+  },
+};
+
+export const TIME_OF_DAY_ORDER = ["GOLDEN_HOUR", "HUMID_MIDDAY", "STORMY_OVERCAST"];
+
 export const GRAPHICS = {
   quality: "AUTO",
   maxPixelRatio: DEVICE.isMobile ? 1.5 : 2,
@@ -24,7 +84,7 @@ export const GRAPHICS = {
   shadowFar: 90,
   anisotropy: DEVICE.isMobile ? 4 : 8,
   wheelSegments: DEVICE.isMobile ? 12 : 18,
-  fogColor: 0xc6b596,
+  fogColor: 0xd4c0a0,
   skyTop: 0x7294aa,
   skyHorizon: 0xe8cfab,
   sunColor: 0xffd7a0,
@@ -32,30 +92,24 @@ export const GRAPHICS = {
   exposure: 1.12,
   // Procedural texture resolution per tier
   textureSize: DEVICE.isMobile ? 256 : 512,
-  // Post-processing (HIGH only)
-  bloomStrength: 0.25,
-  bloomThreshold: 0.88,
-  bloomRadius: 0.4,
+  // Post-processing (HIGH/ULTRA only)
+  bloomStrength: 0.24,
+  bloomThreshold: 0.90,
+  bloomRadius: 0.55,
   // Instanced grass density
   grassCount: DEVICE.isMobile ? 800 : 1200,
-  grassEnabled: !DEVICE.isMobile || false, // AUTO enables on desktop only by default
+  grassEnabled: !DEVICE.isMobile || false,
   // IBL environment intensity
   envIntensity: 0.75,
-  // Shadow map type (PCFSoftShadowMap removed in r158+, use VSMShadowMap or PCFShadowMap with radius)
+  // Shadow map type
   shadowType: "PCF",
 };
 
-/**
- * Phase 6 live render tiers. AUTO resolves against the detected device at
- * import time; LOW drops the directional shadow pass entirely in favour of a
- * contact blob, while HIGH asks for softer 2048px shadows and the full particle
- * pool. Every tier can be applied at runtime without rebuilding the scene.
- */
 export const GRAPHICS_PRESETS = {
   LOW: {
     tier: "LOW",
     label: "LOW",
-    note: "Battery saver · 1.0 DPR · contact shadow · 45 particles · no IBL · no grass",
+    note: "Battery saver · 1.0 DPR · contact shadow · 45 particles · no IBL · no grass · no post",
     pixelRatio: 1,
     shadows: false,
     shadowMapSize: 1024,
@@ -68,13 +122,15 @@ export const GRAPHICS_PRESETS = {
     grassEnabled: false,
     grassCount: 0,
     bloomEnabled: false,
+    gtaoEnabled: false,
+    postfxEnabled: false,
   },
   AUTO: {
     tier: "AUTO",
     label: "AUTO",
     note: DEVICE.isMobile
-      ? "Phone tuned · 1.5 DPR · 1024px shadows · 90–250 particles · IBL · wet mud"
-      : "Desktop tuned · 2.0 DPR · 2048px shadows · 250 particles · IBL · grass",
+      ? "Phone tuned · 1.5 DPR · 1024px shadows · 90–250 particles · IBL · wet mud · PBR terrain"
+      : "Desktop tuned · 2.0 DPR · 2048px shadows · 250 particles · IBL · grass · PBR terrain",
     pixelRatio: DEVICE.isMobile ? 1.5 : 2,
     shadows: true,
     shadowMapSize: DEVICE.isMobile ? 1024 : 2048,
@@ -87,11 +143,13 @@ export const GRAPHICS_PRESETS = {
     grassEnabled: !DEVICE.isMobile,
     grassCount: DEVICE.isMobile ? 0 : 1200,
     bloomEnabled: false,
+    gtaoEnabled: false,
+    postfxEnabled: false,
   },
   HIGH: {
     tier: "HIGH",
     label: "HIGH",
-    note: "Flagship · 2.0 DPR · soft 2048px shadows · 300 particles · IBL · grass · bloom",
+    note: "Flagship · 2.0 DPR · soft 2048px shadows · 300 particles · IBL · grass · bloom · postfx",
     pixelRatio: 2,
     shadows: true,
     shadowMapSize: 2048,
@@ -100,10 +158,31 @@ export const GRAPHICS_PRESETS = {
     shadowRadius: 4,
     contactShadow: false,
     textureSize: 512,
-    envIntensity: 0.75,
+    envIntensity: 1.0,
     grassEnabled: true,
     grassCount: 1200,
     bloomEnabled: true,
+    gtaoEnabled: false,
+    postfxEnabled: true,
+  },
+  ULTRA: {
+    tier: "ULTRA",
+    label: "ULTRA",
+    note: "Max quality · 2.0 DPR · 2048px shadows · 300 particles · IBL · grass · GTAO · cinematic grade · bloom",
+    pixelRatio: 2,
+    shadows: true,
+    shadowMapSize: 2048,
+    shadowExtent: 32,
+    particles: 300,
+    shadowRadius: 4,
+    contactShadow: false,
+    textureSize: 1024,
+    envIntensity: 1.0,
+    grassEnabled: true,
+    grassCount: 1800,
+    bloomEnabled: true,
+    gtaoEnabled: true,
+    postfxEnabled: true,
   },
 };
 
@@ -111,6 +190,10 @@ export const GRAPHICS_TIERS = Object.keys(GRAPHICS_PRESETS);
 
 export function getGraphicsPreset(tier = GRAPHICS.quality) {
   return GRAPHICS_PRESETS[tier] ?? GRAPHICS_PRESETS.AUTO;
+}
+
+export function getTimeOfDayPreset(name = "GOLDEN_HOUR") {
+  return TIME_OF_DAY[name] ?? TIME_OF_DAY.GOLDEN_HOUR;
 }
 
 export const COLORS = {
@@ -143,7 +226,6 @@ export const COLORS = {
   water: 0x355f63,
 };
 
-/** Phase 6 garage presets. The paint hex is the live truck body material. */
 export const PAINT_PRESETS = [
   {
     id: "olive",
@@ -169,10 +251,6 @@ export function getPaintPreset(id) {
   return PAINT_PRESETS.find((preset) => preset.id === id) ?? PAINT_PRESETS[0];
 }
 
-/**
- * Run statistics are initialised once per trail attempt and mutated by the
- * menu/main loop. Keeping the shape here stops HUD and summary code drifting.
- */
 export const RUN_STATS_DEFAULTS = Object.freeze({
   elapsedTime: 0,
   winchCount: 0,
@@ -197,9 +275,6 @@ export const PHYSICS = {
   solverTolerance: 0.001,
   defaultFriction: 0.55,
   defaultRestitution: 0.03,
-  // Wheel grip now comes from the RaycastVehicle friction model. The chassis
-  // itself stays frictionless so body panels can scrape without wedging the
-  // truck against a ramp like a four-wheeled brick.
   vehicleFriction: 0,
   vehicleRestitution: 0.02,
   contactEquationStiffness: 1e8,
@@ -212,13 +287,9 @@ export const VEHICLE = {
   wheelWidth: 0.38,
   wheelBase: 2.68,
   trackWidth: 2.02,
-  // Visual wheel centres in the body/accessory model. The suspension mounts
-  // sit near the frame so the static ride height lands the tyres in the arches.
   wheelLocalY: -0.35,
   wheelConnectionY: -0.045,
   chassisSpawnLift: 0.86,
-  // Linear damping acts as aero drag. Keep it low so the transfer-case top
-  // speeds are governed by gearing, not by the chassis body damping.
   linearDamping: 0.05,
   angularDamping: 0.62,
   maxSteerAngle: 0.56,
@@ -230,11 +301,6 @@ export const VEHICLE = {
   spawn: { x: 0, z: 104 },
 };
 
-/**
- * Exact long-travel coil tuning for the four independent RaycastVehicle wheels.
- * Cannon treats stiffness and damping as per-chassis-mass coefficients, so the
- * values are intentionally large relative to a physical spring rate.
- */
 export const SUSPENSION = {
   restLength: 0.48,
   travel: 0.42,
@@ -244,10 +310,6 @@ export const SUSPENSION = {
   rollInfluence: 0.18,
 };
 
-/**
- * Mechanical transfer case, diff locks, tyre pressure, and torque curve.
- * Speeds are the practical wide-open-throttle caps for each gear.
- */
 export const DRIVETRAIN = {
   defaultMode: "4H",
   modeOrder: ["2H", "4H", "4L"],
@@ -258,8 +320,6 @@ export const DRIVETRAIN = {
       torqueMultiplier: 1.0,
       topSpeedKmh: 55,
       reverseSpeedKmh: 22,
-      // Engine rpm added per km/h of wheel speed. Each range reaches redline at
-      // its rated cap, so 4L sounds busy at a crawl and 2H is lazy on the road.
       rpmPerKmh: 68.18,
       frontDrive: false,
       engineBrake: 0.45,
@@ -288,16 +348,9 @@ export const DRIVETRAIN = {
   baseAcceleration: 6.2,
   reverseAcceleration: 4.6,
   brakeDeceleration: 8.5,
-  // Rear-axle parking brake. Stronger than the service brake and applied only
-  // to the rear wheels, so holding it at speed locks the tail and lets the rig
-  // rotate instead of stopping dead like a four-wheel brake pedal.
   handbrakeDeceleration: 17.5,
   handbrakeDriveCut: 0.9,
-  // Fraction of a gear's top speed used by the throttle governor to fade
-  // engine force to zero at the rated cap.
   governorBand: 0.06,
-  // Normalised engine torque against wheel-speed / gear-cap. The top-speed
-  // governor supplies the hard cap; this curve shapes the mid-range pull.
   torqueCurve: [
     { speed: 0, torque: 0.86 },
     { speed: 0.18, torque: 1.0 },
@@ -322,10 +375,6 @@ export const DRIVETRAIN = {
   },
 };
 
-/**
- * Phase 2 crawler course dimensions. Each obstacle sits beside the timber
- * ramps rather than interrupting their approach lines.
- */
 export const CRAWLER = {
   articulation: {
     x: -27,
@@ -355,11 +404,6 @@ export const CRAWLER = {
   },
 };
 
-/**
- * Phase 3 heightfield and trail dimensions. The heightfield uses 128 samples
- * per side (127 cells), so the collider element size and the render mesh
- * spacing share exactly the same 1.8898 m grid.
- */
 export const TERRAIN = {
   size: 240,
   resolution: 128,
@@ -374,7 +418,6 @@ export const TERRAIN = {
   trailStartZ: 106,
 };
 
-/** Surface handling returned by Terrain.getSurfaceAt(). */
 export const SURFACES = {
   DIRT: {
     surfaceType: "DIRT",
@@ -406,7 +449,6 @@ export const SURFACES = {
   },
 };
 
-/** Pooled tyre-spray particle budget. Mobile keeps a much smaller pool. */
 export const PARTICLES = {
   desktopCap: 250,
   mobileCap: 90,
@@ -437,19 +479,12 @@ export const CAMERA = {
   collisionClearance: 0.55,
 };
 
-/**
- * Phase 4 winch recovery. The cable is a velocity-servo with a hard tension
- * clamp so it can drag the truck out of a ford without behaving like a rocket.
- */
 export const WINCH = {
   range: 25,
   hitRadius: 1.4,
   tapMaxTravel: 12,
   tapMaxDuration: 220,
   stopDistance: 2.5,
-  // The last few metres are a controlled approach: the reel speed tapers with
-  // remaining cable, and a cable-axis brake bleeds momentum so the truck noses
-  // up to the anchor instead of coasting into it.
   stopApproachWindow: 2.2,
   stopApproachGain: 1.6,
   stopBrakeForce: 30_000,
@@ -464,20 +499,10 @@ export const WINCH = {
   ringOuter: 0.58,
   ringOpacity: 0.68,
   nearestRingScale: 1.22,
-  // While reeling with no driver steering input, the cable is allowed to pull
-  // the front wheels toward the anchor, just as a real line would caster the
-  // steering when the wheel is not held. Without this a pure sideways pull
-  // stalls against four loaded tyres instead of dragging the truck free.
   autoSteerInputCutoff: 0.16,
   autoSteerMaxAngle: 0.5,
 };
 
-/**
- * Phase 4 endurance systems. Fuel is a percentage tank, durability is a
- * percentage health pool; both are deliberately readable rather than a
- * hardcore simulation. A heavy-throttle 4L pull burns ~1.4x the same pull in
- * 2H, matching the transfer case's load feel without draining in seconds.
- */
 export const RESOURCE = {
   max: 100,
   idleFuelBurnPerSecond: 0.008,
@@ -503,16 +528,9 @@ export const HUD = {
   speedSmoothing: 0.22,
 };
 
-/**
- * Phase 5 simulated engine. The tachometer and procedural audio share this one
- * idle/redline pair: the drivetrain maps wheel speed + transfer-case ratio into
- * rpm, while audio maps the same normalised value into its firing frequency.
- */
 export const ENGINE = {
   idleRpm: 750,
   redlineRpm: 4500,
-  // Free revving at a standstill; fades out as wheel speed approaches the
-  // selected range's cap so the tachometer tracks road speed under load.
   freeRevRpm: 850,
   smoothing: 7.5,
 };
@@ -521,15 +539,9 @@ export const INCLINOMETER = {
   amberDeg: 25,
   redDeg: 35,
   smoothing: 9,
-  // The little truck silhouette stops at 60° so it never flips inside the
-  // compact gauge; the numeric readout still shows the true angle.
   maxGaugeDeg: 60,
 };
 
-/**
- * Zero-asset Web Audio tuning. Levels are deliberately low-headroom because
- * engine, tyres, winch, and one-shots share the same master compressor.
- */
 export const AUDIO = {
   masterGain: 0.85,
   engineIdleHz: 32,
@@ -553,7 +565,6 @@ export const AUDIO = {
   smoothing: 0.07,
 };
 
-/** HTML5 Gamepad API mapping (standard layout). */
 export const GAMEPAD = {
   steerDeadzone: 0.12,
   triggerDeadzone: 0.04,
@@ -562,13 +573,11 @@ export const GAMEPAD = {
   cycleModeButton: 3,
 };
 
-
 export const ARENA = {
   size: TERRAIN.size,
   spawn: VEHICLE.spawn,
 };
 
-/** Utility used by input + camera for deterministic, frame-rate independent easing. */
 export function damp(current, target, lambda, dt) {
   return current + (target - current) * (1 - Math.exp(-lambda * dt));
 }

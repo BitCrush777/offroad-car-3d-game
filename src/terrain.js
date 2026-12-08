@@ -167,51 +167,6 @@ function makeSurface(surfaceType, label, gripFactor, rollingDrag, sinkOffset, wa
   };
 }
 
-const COLOR_DIRT = new THREE.Color(0x826a4d);
-const COLOR_DIRT_LIGHT = new THREE.Color(0x99825e);
-const COLOR_MUD = new THREE.Color(0x352c21);
-const COLOR_WET_MUD = new THREE.Color(0x241f18);
-const COLOR_GRANITE = new THREE.Color(0x646861);
-const COLOR_GRANITE_LIGHT = new THREE.Color(0x85877c);
-const COLOR_MOSS = new THREE.Color(0x4d6234);
-const COLOR_RIVERBED = new THREE.Color(0x3b352a);
-const COLOR_TRACK = new THREE.Color(0x67543c);
-
-/**
- * Neutral mottled detail map multiplied over the vertex-coloured terrain.
- * It breaks up the 1.9 m heightfield facets without another draw call.
- */
-function createGroundDetailTexture() {
-  if (typeof document === "undefined") return null;
-  const size = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  const image = ctx.createImageData(size, size);
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const broad = valueNoise(x * 0.055, y * 0.055, 401);
-      const grain = hash2(x, y, 907);
-      const shade = clamp(0.72 + broad * 0.34 + (grain - 0.5) * 0.14, 0, 1);
-      const offset = (y * size + x) * 4;
-      image.data[offset] = Math.round(shade * 255);
-      image.data[offset + 1] = Math.round(shade * 249);
-      image.data[offset + 2] = Math.round(shade * 236);
-      image.data[offset + 3] = 255;
-    }
-  }
-  ctx.putImageData(image, 0, 0);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(52, 52);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = GRAPHICS.anisotropy;
-  return texture;
-}
-
 /**
  * Heightfield terrain, authored trail and surface oracle.
  *
@@ -232,25 +187,31 @@ export class Terrain {
     this.riverCenterZ = TERRAIN.riverCenterZ;
     this.riverHalfWidth = TERRAIN.riverHalfWidth;
     this.heights = new Float32Array(N * N);
-    this.colors = new Float32Array(N * N * 3);
+    this.splatWeights = new Float32Array(N * N * 4); // R=Dirt, G=Mud, B=Rock, A=Moss
     this.nearestIndex = new Uint16Array(N * N);
     this.nearestDistance = new Float32Array(N * N);
     this.nearestSide = new Float32Array(N * N);
     this._nearest = { index: 0, distance: 0, side: 0, distanceAlong: 0, sample: null };
     this._surfaceCache = null;
+    this.textures = getTextureLibrary();
+    this.material = null;
+    this.mesh = null;
+    this.geometry = null;
+    this.body = null;
+    this.shape = null;
 
     this.#buildTrail();
     this.#buildCheckpointSpecs();
     this.#assignTrailStages();
     this.#sculptHeights();
-    this.#paintBiomes();
+    this.#paintBiomesAndSplats();
     this.#createMesh();
     this.#createCollider();
   }
 
-  // ------------------------------------------------------------------
+  // ──────────────────────────────────────────────────────────────────────
   // Trail authoring
-  // ------------------------------------------------------------------
+  // ──────────────────────────────────────────────────────────────────────
   #buildTrail() {
     const curve = new THREE.CatmullRomCurve3(
       TRAIL_POINTS.map(([x, z, y]) => new THREE.Vector3(x, y, z)),
@@ -367,9 +328,9 @@ export class Terrain {
     }
   }
 
-  // ------------------------------------------------------------------
+  // ──────────────────────────────────────────────────────────────────────
   // Height sculpting
-  // ------------------------------------------------------------------
+  // ──────────────────────────────────────────────────────────────────────
   #baseHeight(x, z) {
     const broad = fbm(x * 0.018 + 31, z * 0.018 - 17, 3, 4);
     const fine = valueNoise(x * 0.07 - 12, z * 0.07 + 8, 9);
@@ -470,14 +431,12 @@ export class Terrain {
     }
   }
 
-  // ------------------------------------------------------------------
-  // Biome painting
-  // ------------------------------------------------------------------
-  #paintBiomes() {
+  // ──────────────────────────────────────────────────────────────────────
+  // Biome painting + Splat weights (R=Dirt, G=Mud, B=Rock, A=Moss)
+  // ──────────────────────────────────────────────────────────────────────
+  #paintBiomesAndSplats() {
     const [cp1, cp2, cp3, cp4, cp5] = this.cpDistances;
-    const color = new THREE.Color();
-    // Additional biome encoding buffer: R=mud, G=rock, B=dirt/moss
-    const biomeEncoding = new Float32Array(N * N * 3);
+    const vertexCount = N * N;
 
     for (let row = 0; row < N; row += 1) {
       const z = -HALF + row * E;
@@ -498,92 +457,78 @@ export class Terrain {
         const ridgeZone = d >= cp4 - 12 && d <= cp5 + 16;
         const summitZone = d >= cp5 - 16;
 
-        color.copy(COLOR_DIRT).lerp(COLOR_DIRT_LIGHT, variation * 0.55);
+        // ─── Splat weights ───
+        let dirt = 1, mud = 0, rock = 0, moss = 0;
 
-        // Mossy green banks away from the packed trail.
-        const moss = (1 - trailWeight) * (1 - smoothstep(0.28, 0.7, grade));
-        color.lerp(COLOR_MOSS, moss * (0.38 + variation * 0.3));
-
-        let mudFactor = 0;
-        let rockFactor = 0;
-        let dirtFactor = 1;
-
-        if (bogZone && trailDistance < 11) {
-          color.lerp(COLOR_MUD, 0.8 + variation * 0.14);
-          if (trailWeight > 0.5) {
-            color.lerp(COLOR_WET_MUD, (trailWeight - 0.5) * 0.9);
-          }
-          mudFactor = 0.8 + variation * 0.14;
-        }
+        // River / water zone
         if (riverMask > 0.02) {
-          color.lerp(COLOR_MUD, riverMask * 0.6);
-          mudFactor = Math.max(mudFactor, riverMask * 0.6);
+          mud = Math.max(mud, riverMask * 0.7);
         }
         if (height < WATER_LEVEL + 0.25) {
-          color.lerp(COLOR_RIVERBED, 0.7);
+          mud = Math.max(mud, 0.8);
         }
 
-        const rockBlend = clamp(
-          smoothstep(0.34, 0.72, grade) + (ridgeZone ? 0.72 : 0) + (summitZone ? 0.28 : 0),
-          0,
-          1,
-        );
-        if (rockBlend > 0.01) {
-          color.lerp(
-            variation > 0.5 ? COLOR_GRANITE_LIGHT : COLOR_GRANITE,
-            rockBlend,
-          );
-          rockFactor = rockBlend;
-        }
-
-        // Faint twin wheel tracks and a sun-caught centre line keep the trail
-        // legible across the open dirt and camp stages.
-        if (trailWeight > 0.18 && !bogZone && !ridgeZone && !summitZone) {
-          const rut = Math.exp(-(((Math.abs(side) - 1.05) / 0.34) ** 2));
-          color.lerp(COLOR_TRACK, clamp(rut, 0, 1) * 0.32 * trailWeight);
-          if (trailWeight > 0.35) {
-            color.lerp(COLOR_DIRT_LIGHT, trailWeight * 0.14);
+        // Bog zone
+        if (bogZone && trailDistance < 11) {
+          mud = Math.max(mud, 0.8 + variation * 0.14);
+          if (trailWeight > 0.5) {
+            mud = Math.max(mud, (trailWeight - 0.5) * 0.9);
           }
         }
 
-        dirtFactor = 1 - Math.max(mudFactor, rockFactor);
+        // Rock zone (steep slopes, ridge, summit)
+        const rockBlend = clamp(
+          smoothstep(0.34, 0.72, grade) + (ridgeZone ? 0.72 : 0) + (summitZone ? 0.28 : 0),
+          0, 1,
+        );
+        if (rockBlend > 0.01) {
+          rock = Math.max(rock, rockBlend);
+        }
 
-        const offset = index * 3;
-        this.colors[offset] = color.r;
-        this.colors[offset + 1] = color.g;
-        this.colors[offset + 2] = color.b;
+        // Moss on gentle slopes away from trail
+        const mossAmount = (1 - trailWeight) * (1 - smoothstep(0.28, 0.7, grade));
+        if (mossAmount > 0.01) {
+          moss = Math.max(moss, mossAmount * (0.38 + variation * 0.3));
+        }
 
-        // Store biome encoding: R=mud, G=rock, B=dirt
-        biomeEncoding[offset] = mudFactor;
-        biomeEncoding[offset + 1] = rockFactor;
-        biomeEncoding[offset + 2] = dirtFactor;
+        // Dirt is what's left after mud/rock/moss
+        dirt = 1 - Math.max(mud, rock, moss);
+        dirt = Math.max(0, dirt);
+
+        // Normalize so they sum to ~1
+        const sum = dirt + mud + rock + moss;
+        if (sum > 0) {
+          dirt /= sum;
+          mud /= sum;
+          rock /= sum;
+          moss /= sum;
+        }
+
+        const si = index * 4;
+        this.splatWeights[si] = dirt;
+        this.splatWeights[si + 1] = mud;
+        this.splatWeights[si + 2] = rock;
+        this.splatWeights[si + 3] = moss;
+
+        this._cp1 = cp1;
+        this._cp2 = cp2;
+        this._cp3 = cp3;
+        this._cp4 = cp4;
+        this._cp5 = cp5;
       }
     }
-
-    // Store biome encoding as a separate attribute for the shader
-    if (!this.geometry) {
-      // First pass - just store for later use in #createMesh
-      this._biomeEncoding = biomeEncoding;
-    } else {
-      this.geometry.setAttribute("biome", new THREE.BufferAttribute(biomeEncoding, 3));
-      this.geometry.attributes.biome.needsUpdate = true;
-    }
-
-    this._cp1 = cp1;
-    this._cp2 = cp2;
-    this._cp3 = cp3;
-    this._cp4 = cp4;
-    this._cp5 = cp5;
   }
 
-  // ------------------------------------------------------------------
+  // ──────────────────────────────────────────────────────────────────────
   // Render mesh + Cannon collider
-  // ------------------------------------------------------------------
+  // ──────────────────────────────────────────────────────────────────────
   #createMesh() {
     const vertexCount = N * N;
     const positions = new Float32Array(vertexCount * 3);
     const uvs = new Float32Array(vertexCount * 2);
-    const colors = this.colors;
+    const uvs2 = new Float32Array(vertexCount * 2); // macro UV for variation
+    const splats = this.splatWeights;
+
     for (let row = 0; row < N; row += 1) {
       const z = -HALF + row * E;
       for (let col = 0; col < N; col += 1) {
@@ -594,6 +539,9 @@ export class Terrain {
         positions[offset + 2] = z;
         uvs[index * 2] = col / (N - 1);
         uvs[index * 2 + 1] = 1 - row / (N - 1);
+        // Macro UV at 1/8 scale for low-frequency variation
+        uvs2[index * 2] = col / (N - 1) * 8;
+        uvs2[index * 2 + 1] = (1 - row / (N - 1)) * 8;
       }
     }
 
@@ -612,69 +560,184 @@ export class Terrain {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    geometry.setAttribute("biome", new THREE.BufferAttribute(this._biomeEncoding, 3));
+    geometry.setAttribute("uv2", new THREE.BufferAttribute(uvs2, 2));
+    geometry.setAttribute("splat", new THREE.BufferAttribute(splats, 4));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
 
-    // Procedural PBR textures from TextureLibrary
-    const textures = getTextureLibrary();
-    const terrainTex = textures.get("terrain");
+    // PBR Splatmapped Terrain Material
+    const dirtTex = this.textures.get("terrainDirt");
+    const mudTex = this.textures.get("terrainMud");
+    const rockTex = this.textures.get("terrainRock");
+    const mossTex = this.textures.get("terrainMoss");
 
     const material = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.97,
+      roughness: 0.9,
       metalness: 0,
-      flatShading: false,
-      map: terrainTex?.map ?? createGroundDetailTexture(),
-      bumpMap: terrainTex?.bumpMap ?? null,
-      roughnessMap: terrainTex?.roughnessMap ?? null,
-      bumpScale: 0.18,
-      // Custom shader tweak: Deep Mud renders wet/glossy (roughness 0.14),
-      // Granite Rock and Packed Dirt render crisp/gritty (roughness 0.88)
+      vertexColors: false,
       onBeforeCompile: (shader) => {
-        shader.uniforms.uMudWetness = { value: 0.14 };
-        shader.uniforms.uRockRoughness = { value: 0.88 };
-        shader.uniforms.uDirtRoughness = { value: 0.88 };
+        // Inject splat textures and uniforms
+        shader.uniforms.uDirtMap = { value: dirtTex?.map ?? null };
+        shader.uniforms.uDirtNormal = { value: dirtTex?.normalMap ?? null };
+        shader.uniforms.uDirtRoughness = { value: dirtTex?.roughnessMap ?? null };
+        shader.uniforms.uDirtAO = { value: dirtTex?.aoMap ?? null };
+
+        shader.uniforms.uMudMap = { value: mudTex?.map ?? null };
+        shader.uniforms.uMudNormal = { value: mudTex?.normalMap ?? null };
+        shader.uniforms.uMudRoughness = { value: mudTex?.roughnessMap ?? null };
+        shader.uniforms.uMudAO = { value: mudTex?.aoMap ?? null };
+
+        shader.uniforms.uRockMap = { value: rockTex?.map ?? null };
+        shader.uniforms.uRockNormal = { value: rockTex?.normalMap ?? null };
+        shader.uniforms.uRockRoughness = { value: rockTex?.roughnessMap ?? null };
+        shader.uniforms.uRockAO = { value: rockTex?.aoMap ?? null };
+
+        shader.uniforms.uMossMap = { value: mossTex?.map ?? null };
+        shader.uniforms.uMossNormal = { value: mossTex?.normalMap ?? null };
+        shader.uniforms.uMossRoughness = { value: mossTex?.roughnessMap ?? null };
+        shader.uniforms.uMossAO = { value: mossTex?.aoMap ?? null };
+
+        // Puddle uniforms
+        shader.uniforms.uPuddleMask = { value: 0.0 }; // set per-frame if needed
+        shader.uniforms.uTime = { value: 0 };
+
+        // Attributes
         shader.vertexShader = shader.vertexShader.replace(
           '#include <common>',
           `#include <common>
-          attribute vec3 biome;
-          varying vec3 vBiome;
+          attribute vec4 splat;
+          varying vec4 vSplat;
+          varying vec2 vUv2;
         `
         ).replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-          vBiome = biome;
+          '#include <uv_vertex>',
+          `#include <uv_vertex>
+          vSplat = splat;
+          vUv2 = uv2;
         `
         );
+
+        // Fragment: sample all 4 layers at dual UV scales, blend by splat weights
         shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <common>',
+          `#include <common>
+          uniform sampler2D uDirtMap; uniform sampler2D uDirtNormal; uniform sampler2D uDirtRoughness; uniform sampler2D uDirtAO;
+          uniform sampler2D uMudMap; uniform sampler2D uMudNormal; uniform sampler2D uMudRoughness; uniform sampler2D uMudAO;
+          uniform sampler2D uRockMap; uniform sampler2D uRockNormal; uniform sampler2D uRockRoughness; uniform sampler2D uRockAO;
+          uniform sampler2D uMossMap; uniform sampler2D uMossNormal; uniform sampler2D uMossRoughness; uniform sampler2D uMossAO;
+          uniform float uPuddleMask; uniform float uTime;
+          varying vec4 vSplat;
+          varying vec2 vUv2;
+          #define SATURATE(x) clamp(x, 0.0, 1.0)
+        `
+        ).replace(
+          '#include <map_particle_fragment>', // hook point before map sampling
+          `#include <map_particle_fragment>
+          // ─── PBR Splatmap Blending ───
+          vec2 uvDetail = vUv * 32.0;   // near detail repeat
+          vec2 uvMacro = vUv2;          // low-frequency variation
+
+          // Sample all layers
+          vec3 dirtCol  = texture2D(uDirtMap,  uvDetail).rgb * texture2D(uDirtMap,  uvMacro * 0.5).rgb;
+          vec3 mudCol   = texture2D(uMudMap,   uvDetail).rgb * texture2D(uMudMap,   uvMacro * 0.5).rgb;
+          vec3 rockCol  = texture2D(uRockMap,  uvDetail).rgb * texture2D(uRockMap,  uvMacro * 0.5).rgb;
+          vec3 mossCol  = texture2D(uMossMap,  uvDetail).rgb * texture2D(uMossMap,  uvMacro * 0.5).rgb;
+
+          vec3 dirtNrm  = unpackRGB2Normal(texture2D(uDirtNormal,  uvDetail).rgb);
+          vec3 mudNrm   = unpackRGB2Normal(texture2D(uMudNormal,   uvDetail).rgb);
+          vec3 rockNrm  = unpackRGB2Normal(texture2D(uRockNormal,  uvDetail).rgb);
+          vec3 mossNrm  = unpackRGB2Normal(texture2D(uMossNormal,  uvDetail).rgb);
+
+          float dirtRgh  = texture2D(uDirtRoughness,  uvDetail).r;
+          float mudRgh   = texture2D(uMudRoughness,   uvDetail).r;
+          float rockRgh  = texture2D(uRockRoughness,  uvDetail).r;
+          float mossRgh  = texture2D(uMossRoughness,  uvDetail).r;
+
+          float dirtAO   = texture2D(uDirtAO,  uvDetail).r;
+          float mudAO    = texture2D(uMudAO,   uvDetail).r;
+          float rockAO   = texture2D(uRockAO,  uvDetail).r;
+          float mossAO   = texture2D(uMossAO,  uvDetail).r;
+
+          // Blend by splat weights (vSplat: R=dirt, G=mud, B=rock, A=moss)
+          vec3 blendedAlbedo = vSplat.r * dirtCol + vSplat.g * mudCol + vSplat.b * rockCol + vSplat.a * mossCol;
+          vec3 blendedNormal = normalize(vSplat.r * dirtNrm + vSplat.g * mudNrm + vSplat.b * rockNrm + vSplat.a * mossNrm);
+          float blendedRoughness = vSplat.r * dirtRgh + vSplat.g * mudRgh + vSplat.b * rockRgh + vSplat.a * mossRgh;
+          float blendedAO = vSplat.r * dirtAO + vSplat.g * mudAO + vSplat.b * rockAO + vSplat.a * mossAO;
+
+          // ─── Slope-based rock blending (steep faces become rock) ───
+          // Approximate slope from normal Y
+          float slopeFactor = 1.0 - max(blendedNormal.y, 0.0);
+          slopeFactor = smoothstep(0.3, 0.7, slopeFactor);
+          float rockOverride = vSplat.b + slopeFactor * (1.0 - vSplat.b);
+          blendedAlbedo = mix(blendedAlbedo, rockCol, rockOverride * 0.5);
+          blendedNormal = normalize(mix(blendedNormal, rockNrm, rockOverride * 0.5));
+          blendedRoughness = mix(blendedRoughness, rockRgh, rockOverride * 0.5);
+          blendedAO = mix(blendedAO, rockAO, rockOverride * 0.5);
+
+          // ─── Dynamic Mud Puddles ───
+          // In mud zones with low slope, create mirror-smooth water film
+          float isMudZone = step(0.3, vSplat.g);
+          float isFlat = step(0.85, blendedNormal.y);
+          float puddleMask = isMudZone * isFlat * (0.4 + 0.6 * sin(uTime * 0.7 + vUv.x * 20.0 + vUv.y * 15.0));
+          puddleMask = SATURATE(puddleMask);
+
+          // Puddles: flatten normal, drop roughness to 0.05, darken albedo, boost Fresnel
+          if (puddleMask > 0.01) {
+            blendedNormal = normalize(mix(blendedNormal, vec3(0,1,0), puddleMask * 0.95));
+            blendedRoughness = mix(blendedRoughness, 0.05, puddleMask);
+            blendedAlbedo = mix(blendedAlbedo, mudCol * 0.4, puddleMask * 0.8);
+            blendedAO = mix(blendedAO, 0.2, puddleMask * 0.5);
+          }
+
+          // Apply to material
+          diffuseColor.rgb = blendedAlbedo;
+          normalMapType = ObjectSpaceNormalMap; // we provide world-space normal
+          // We'll override normal in normalmap_pars_fragment
+        `
+        );
+
+        // Override normal mapping
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <normalmap_pars_fragment>',
+          `#include <normalmap_pars_fragment>
+          vec3 blendedNormal; // defined in map_particle_fragment replacement
+        `
+        ).replace(
+          '#include <normalmap_fragment>',
+          `#include <normalmap_fragment>
+          // Use our pre-blended world-space normal
+          normal = normalize(blendedNormal);
+        `
+        ).replace(
           '#include <roughnessmap_pars_fragment>',
           `#include <roughnessmap_pars_fragment>
-          uniform float uMudWetness;
-          uniform float uRockRoughness;
-          uniform float uDirtRoughness;
-          varying vec3 vBiome;
+          float blendedRoughness; // from splat blend
         `
         ).replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-          // vBiome: R=mud, G=rock, B=dirt
-          float isMud = step(0.3, vBiome.r);
-          float isRock = step(0.3, vBiome.g);
-          float isDirt = 1.0 - max(isMud, isRock);
-          float biomeRoughness = mix(uDirtRoughness, uMudWetness, isMud);
-          biomeRoughness = mix(biomeRoughness, uRockRoughness, isRock);
-          roughnessFactor = max(roughnessFactor, biomeRoughness);
+          roughnessFactor = max(roughnessFactor, blendedRoughness);
+        `
+        ).replace(
+          '#include <aomap_pars_fragment>',
+          `#include <aomap_pars_fragment>
+          float blendedAO; // from splat blend
+        `
+        ).replace(
+          '#include <aomap_fragment>',
+          `#include <aomap_fragment>
+          reflectedLight.indirectDiffuse *= blendedAO;
         `
         );
       },
     });
+
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = "MunjaTrailTerrain";
     mesh.receiveShadow = true;
     mesh.castShadow = false;
+    mesh.frustumCulled = false;
     this.mesh = mesh;
     this.geometry = geometry;
     this.material = material;
@@ -705,9 +768,9 @@ export class Terrain {
     this.shape = shape;
   }
 
-  // ------------------------------------------------------------------
+  // ──────────────────────────────────────────────────────────────────────
   // Sampling API
-  // ------------------------------------------------------------------
+  // ──────────────────────────────────────────────────────────────────────
   getHeight(x, z) {
     const fx = clamp((x + HALF) / E, 0, N - 1.001);
     const fz = clamp((z + HALF) / E, 0, N - 1.001);
@@ -825,6 +888,26 @@ export class Terrain {
 
   get checkpointSpecs() {
     return this.checkpoints;
+  }
+
+  /** Update time uniform for animated puddles. */
+  updateTime(time) {
+    if (this.material) {
+      this.material.uniforms.uTime.value = time;
+    }
+  }
+
+  dispose() {
+    if (this.mesh) {
+      this.scene.remove(this.mesh);
+      this.mesh.geometry.dispose();
+      this.mesh.material.dispose();
+      this.mesh = null;
+    }
+    if (this.body) {
+      this.physics.world.removeBody(this.body);
+      this.body = null;
+    }
   }
 }
 

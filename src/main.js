@@ -10,6 +10,8 @@ import {
   CAMERA,
   RESOURCE,
   getGraphicsPreset,
+  getTimeOfDayPreset,
+  TIME_OF_DAY_ORDER,
 } from "./config.js";
 import { PhysicsWorld } from "./physics.js";
 import { World } from "./world.js";
@@ -20,6 +22,7 @@ import { GameUI } from "./ui.js";
 import { Winch } from "./winch.js";
 import { SoundEngine } from "./audio.js";
 import { Menu } from "./menu.js";
+import { PostFX } from "./postfx.js";
 
 function boot() {
   const app = document.querySelector("#app");
@@ -51,39 +54,8 @@ function boot() {
   renderer.domElement.setAttribute("aria-label", "3D off-road 4x4 trail expedition");
   app.prepend(renderer.domElement);
 
-  // Post-processing composer (only used on HIGH preset)
-  let composer = null;
-  let bloomPass = null;
-  let outputPass = null;
-
-  function createComposer() {
-    if (composer) {
-      composer.dispose();
-    }
-    composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      GRAPHICS.bloomStrength,
-      GRAPHICS.bloomRadius,
-      GRAPHICS.bloomThreshold
-    );
-    bloomPass.threshold = GRAPHICS.bloomThreshold;
-    bloomPass.strength = GRAPHICS.bloomStrength;
-    bloomPass.radius = GRAPHICS.bloomRadius;
-    composer.addPass(bloomPass);
-    outputPass = new OutputPass();
-    composer.addPass(outputPass);
-  }
-
-  function disposeComposer() {
-    if (composer) {
-      composer.dispose();
-      composer = null;
-      bloomPass = null;
-      outputPass = null;
-    }
-  }
+  // PostFX pipeline (replaces old composer logic)
+  const postFX = new PostFX(renderer, null, null); // scene/camera set after creation
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(
@@ -92,6 +64,10 @@ function boot() {
     CAMERA.near,
     CAMERA.far,
   );
+
+  // Initialize PostFX with scene and camera
+  postFX.scene = scene;
+  postFX.camera = camera;
 
   const physics = new PhysicsWorld();
   const world = new World(scene, renderer, physics);
@@ -218,9 +194,9 @@ function boot() {
     const distance = finished
       ? 0
       : Math.hypot(
-        vehicle.body.position.x - checkpoint.position.x,
-        vehicle.body.position.z - checkpoint.position.z,
-      );
+          vehicle.body.position.x - checkpoint.position.x,
+          vehicle.body.position.z - checkpoint.position.z,
+        );
     return {
       surface: drivetrain.currentSurface,
       rollingDrag: drivetrain.surfaceRollingDrag,
@@ -292,11 +268,17 @@ function boot() {
     const preset = world.applyGraphicsQuality(event.detail?.tier);
     vehicle.applyGraphicsQuality(preset.tier);
     renderPixelRatio = preset.pixelRatio;
-    if (preset.bloomEnabled && !composer) {
-      createComposer();
-    } else if (!preset.bloomEnabled && composer) {
-      disposeComposer();
-    }
+    // PostFX handles its own tier switching
+    postFX.setTier(preset.tier);
+  });
+
+  // Time-of-Day events from UI
+  menu.addEventListener("todchange", (event) => {
+    world.setTimeOfDay(event.detail?.preset);
+  });
+  menu.addEventListener("todcycle", () => {
+    world.cycleTimeOfDay();
+    ui.updateTimeOfDayLabel(world.timeOfDay);
   });
 
   ui.addEventListener("openguide", () => menu.openGuide());
@@ -311,12 +293,7 @@ function boot() {
     renderer.setSize(width, height);
     camera.aspect = width / Math.max(height, 1);
     camera.updateProjectionMatrix();
-    if (composer) {
-      composer.setSize(width, height);
-      if (bloomPass) {
-        bloomPass.setSize(width, height);
-      }
-    }
+    postFX.setSize(width, height);
   };
   window.addEventListener("resize", onResize);
 
@@ -399,11 +376,10 @@ function boot() {
       input: input.state,
       winch,
     });
-    if (composer) {
-      composer.render();
-    } else {
-      renderer.render(scene, camera);
-    }
+
+    // Render through PostFX pipeline
+    postFX.update(dt);
+    postFX.render();
 
     firstFrames += 1;
     if (firstFrames === 2) {
@@ -412,11 +388,7 @@ function boot() {
   };
 
   // Keep startup deterministic: one render before the loop's first timing read.
-  if (composer) {
-    composer.render();
-  } else {
-    renderer.render(scene, camera);
-  }
+  postFX.render();
   requestAnimationFrame(animate);
 
   // Useful for quick manual smoke testing in the browser console.
@@ -435,6 +407,7 @@ function boot() {
       menu,
       winch,
       audio,
+      postFX,
       device: DEVICE,
     };
   }
@@ -444,9 +417,9 @@ function boot() {
     menu.dispose();
     input.dispose();
     audio.dispose();
+    postFX.dispose();
     window.removeEventListener("resize", onResize);
     document.removeEventListener("visibilitychange", onVisibilityChange);
-    disposeComposer();
     renderer.dispose();
   });
 }

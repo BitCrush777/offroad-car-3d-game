@@ -652,7 +652,33 @@
               <b>Flagship</b>
               <small>2.0 DPR, soft 2048px shadows and the full 300-particle pool.</small>
             </button>
+            <button class="quality-card" type="button" data-quality="ULTRA" aria-pressed="false">
+              <span class="quality-name">ULTRA</span>
+              <b>Max quality</b>
+              <small>2.0 DPR, GTAO, cinematic grade, 1024px textures, 1800 grass.</small>
+            </button>
           </div>
+
+          <section class="config-block" aria-labelledby="tod-label">
+            <div class="config-heading">
+              <span id="tod-label">TIME OF DAY</span>
+            </div>
+            <div class="tod-toggle" role="group" aria-label="Time of day preset">
+              <button class="tod-btn" type="button" data-tod="GOLDEN_HOUR" aria-pressed="true">
+                <span class="tod-name">GOLDEN HOUR</span>
+                <small>14° sun, warm shadows, dramatic rim light</small>
+              </button>
+              <button class="tod-btn" type="button" data-tod="HUMID_MIDDAY" aria-pressed="false">
+                <span class="tod-name">HUMID MIDDAY</span>
+                <small>68° sun, bright highlights, humid haze</small>
+              </button>
+              <button class="tod-btn" type="button" data-tod="STORMY_OVERCAST" aria-pressed="false">
+                <span class="tod-name">STORMY OVERCAST</span>
+                <small>35° sun, heavy clouds, muted tones</small>
+              </button>
+            </div>
+          </section>
+
           <p id="graphics-note" class="config-note">Preset details loading…</p>
           <div class="graphics-foot">
             <span id="graphics-device">DEVICE</span>
