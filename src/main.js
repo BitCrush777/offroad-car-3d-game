@@ -27,6 +27,25 @@ import { PostFX } from "./postfx.js";
 function boot() {
   const app = document.querySelector("#app");
 
+  // Global error handler to catch any uncaught errors
+  window.addEventListener("error", (event) => {
+    const loading = document.querySelector("#loading");
+    if (loading && !loading.classList.contains("is-hidden")) {
+      loading.querySelector("p").textContent = `Error: ${event.message}`;
+      loading.querySelector("p").style.color = "#ff6b6b";
+    }
+    console.error("Uncaught error:", event.error);
+  });
+
+  window.addEventListener("unhandledrejection", (event) => {
+    const loading = document.querySelector("#loading");
+    if (loading && !loading.classList.contains("is-hidden")) {
+      loading.querySelector("p").textContent = `Error: ${event.reason}`;
+      loading.querySelector("p").style.color = "#ff6b6b";
+    }
+    console.error("Unhandled rejection:", event.reason);
+  });
+
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({
@@ -93,10 +112,11 @@ function boot() {
   // summit, guide and graphics overlays.
   input.setActive(false);
 
-  let renderPixelRatio = getGraphicsPreset(menu.quality).pixelRatio;
-  world.applyGraphicsQuality(menu.quality);
-  vehicle.applyGraphicsQuality(menu.quality);
-  ui.setHeadlights(vehicle.headlightsOn);
+  try {
+    let renderPixelRatio = getGraphicsPreset(menu.quality).pixelRatio;
+    world.applyGraphicsQuality(menu.quality);
+    vehicle.applyGraphicsQuality(menu.quality);
+    ui.setHeadlights(vehicle.headlightsOn);
 
   // Raw impact events are voiced by the synth; UI and damage logic stay
   // independent of the audio graph.
@@ -312,6 +332,16 @@ function boot() {
   };
   document.addEventListener("visibilitychange", onVisibilityChange);
 
+  } catch (initError) {
+    const loading = document.querySelector("#loading");
+    if (loading && !loading.classList.contains("is-hidden")) {
+      loading.querySelector("p").textContent = `Init Error: ${initError.message}`;
+      loading.querySelector("p").style.color = "#ff6b6b";
+    }
+    console.error("Initialization error:", initError);
+    return;
+  }
+
   const handleReset = () => {
     winch.detach();
     vehicle.resetUpright();
@@ -322,11 +352,12 @@ function boot() {
     if (disposed) return;
     requestAnimationFrame(animate);
 
-    const rawDelta = Math.max(0, (now - lastFrameTime) / 1000);
-    lastFrameTime = now;
-    const dt = Math.min(rawDelta, 0.05);
+    try {
+      const rawDelta = Math.max(0, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+      const dt = Math.min(rawDelta, 0.05);
 
-    menu.update(rawDelta);
+      menu.update(rawDelta);
     const canDrive = menu.canDrive;
     let serviceActive = false;
 
@@ -385,11 +416,38 @@ function boot() {
     if (firstFrames === 2) {
       ui.hideLoading();
     }
+    } catch (frameError) {
+      const loading = document.querySelector("#loading");
+      if (loading && !loading.classList.contains("is-hidden")) {
+        loading.querySelector("p").textContent = `Runtime Error: ${frameError.message}`;
+        loading.querySelector("p").style.color = "#ff6b6b";
+      }
+      console.error("Frame error:", frameError);
+    }
   };
 
   // Keep startup deterministic: one render before the loop's first timing read.
-  postFX.render();
-  requestAnimationFrame(animate);
+  try {
+    postFX.render();
+    requestAnimationFrame(animate);
+  } catch (startError) {
+    const loading = document.querySelector("#loading");
+    if (loading && !loading.classList.contains("is-hidden")) {
+      loading.querySelector("p").textContent = `Start Error: ${startError.message}`;
+      loading.querySelector("p").style.color = "#ff6b6b";
+    }
+    console.error("Start error:", startError);
+  }
+
+  // Fallback: hide loading screen after 10 seconds if something went wrong
+  setTimeout(() => {
+    const loading = document.querySelector("#loading");
+    if (loading && !loading.classList.contains("is-hidden")) {
+      loading.querySelector("p").textContent = "Loading timed out — check console for errors";
+      loading.querySelector("p").style.color = "#ffcc00";
+      setTimeout(() => ui.hideLoading(), 2000);
+    }
+  }, 10000);
 
   // Useful for quick manual smoke testing in the browser console.
   if (import.meta.env.DEV) {
