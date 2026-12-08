@@ -1,0 +1,19 @@
+{
+  "name": "low-range-munja-trail",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Phase 6 off-road 4x4 expedition — live title/garage paint and graphics presets, summit summary, controls guide, rear-axle handbrake, procedural zero-asset audio, inclinometer and tachometer, gamepad support, and safe-area mobile HUD on the sculpted Munja Trail",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "cannon-es": "0.20.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.1"
+  }
+}

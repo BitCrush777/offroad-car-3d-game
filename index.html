@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0f120f" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
+    <title>Low Range: Offroad 4x4 — Munja Trail</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #0f120f;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="loading" role="status" aria-live="polite">
+        <div class="loading-mark">
+          <span class="loading-ring"></span>
+          <span class="loading-text">LOW RANGE</span>
+        </div>
+        <p>Scouting the Munja Trail…</p>
+      </div>
+
+      <div id="hud" aria-label="Game HUD">
+        <header class="hud-top">
+          <section class="status-cluster glass" aria-label="Live telemetry">
+            <div class="status-row">
+              <span class="eyebrow">LOW RANGE</span>
+              <span id="device-badge" class="device-badge">DESKTOP</span>
+            </div>
+            <div class="speed-row">
+              <span id="speed-value" class="speed-value">0</span>
+              <span class="speed-unit">km/h</span>
+              <span id="gear-readout" class="gear-readout" data-mode="4H" aria-label="Active gear">4H</span>
+            </div>
+            <div id="tachometer" class="tachometer" aria-label="Engine speed">
+              <span class="tacho-label">RPM</span>
+              <span class="tacho-track">
+                <i id="rpm-bar"></i>
+                <span class="tacho-ticks" aria-hidden="true"><i></i><i></i><i></i></span>
+              </span>
+              <b id="rpm-value">750</b>
+            </div>
+            <div class="meta-row">
+              <span><b id="fps-value">60</b> FPS</span>
+              <span class="meta-divider"></span>
+              <span>PHASE 06</span>
+            </div>
+            <div class="resource-bars" aria-label="Fuel and rig health">
+              <div id="fuel-gauge" class="resource-gauge">
+                <span class="resource-name">FUEL</span>
+                <span class="resource-track"><i id="fuel-bar"></i></span>
+                <b id="fuel-value">100%</b>
+              </div>
+              <div id="health-gauge" class="resource-gauge">
+                <span class="resource-name">RIG HEALTH</span>
+                <span class="resource-track"><i id="health-bar"></i></span>
+                <b id="health-value">100%</b>
+              </div>
+            </div>
+            <div class="trail-row">
+              <span id="surface-pill" class="surface-pill" data-surface="DIRT">
+                <i class="surface-dot" aria-hidden="true"></i>
+                <span id="surface-label">PACKED DIRT</span>
+              </span>
+              <span class="trail-readout">
+                <span id="checkpoint-readout" class="checkpoint-readout">CP 1/5 · 8 m</span>
+                <span id="run-timer" class="run-timer" aria-label="Run time 0 minutes 0 seconds">00:00</span>
+              </span>
+            </div>
+            <div id="inclinometer" class="incline-row" data-level="normal" role="img" aria-label="Roll 0 degrees, pitch 0 degrees, level">
+              <div class="incline-gauge">
+                <svg viewBox="0 0 46 30" aria-hidden="true">
+                  <line class="incline-floor" x1="3" y1="21.5" x2="43" y2="21.5" />
+                  <g id="roll-truck" class="incline-truck">
+                    <path d="M14 21.5v-4.2h4.6l2-3.1h6.4l2 3.1h3v4.2" />
+                    <circle cx="18" cy="22" r="2" />
+                    <circle cx="32" cy="22" r="2" />
+                  </g>
+                </svg>
+                <span class="incline-num"><b id="roll-value">0°</b><small>ROLL</small></span>
+              </div>
+              <div class="incline-gauge">
+                <svg viewBox="0 0 46 30" aria-hidden="true">
+                  <line class="incline-floor" x1="3" y1="21.5" x2="43" y2="21.5" />
+                  <g id="pitch-truck" class="incline-truck">
+                    <path d="M11 21.5v-4.2h5v-3.1h11.4v3.1h5.1v4.2" />
+                    <circle cx="17" cy="22" r="2" />
+                    <circle cx="30" cy="22" r="2" />
+                  </g>
+                </svg>
+                <span class="incline-num"><b id="pitch-value">0°</b><small>PITCH</small></span>
+              </div>
+              <span id="incline-state" class="incline-state">LEVEL</span>
+            </div>
+          </section>
+
+          <nav class="hud-actions" aria-label="Game controls">
+            <button id="btn-reset" class="icon-btn glass" type="button" aria-label="Reset truck upright">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4.9 7.3A9 9 0 1 1 3 15.2" />
+                <path d="M3 4v5h5" />
+              </svg>
+              <span class="btn-label">Reset</span>
+              <kbd>R</kbd>
+            </button>
+            <button
+              id="btn-checkpoint"
+              class="icon-btn glass checkpoint-btn"
+              type="button"
+              aria-label="Respawn at last checkpoint"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" />
+                <circle cx="12" cy="9" r="2.4" />
+              </svg>
+              <span class="btn-label">Respawn CP</span>
+            </button>
+            <button
+              id="btn-touch"
+              class="icon-btn glass"
+              type="button"
+              aria-label="Toggle touch controls"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="6" y="3" width="12" height="18" rx="2.5" />
+                <path d="M10 17.5h4" />
+              </svg>
+              <span class="btn-label">Touch UI</span>
+            </button>
+            <button
+              id="btn-telemetry"
+              class="icon-btn glass"
+              type="button"
+              aria-label="Toggle input telemetry"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 18V9M10 18V5M16 18v-6M22 18V3" />
+              </svg>
+              <span class="btn-label">Telemetry</span>
+              <kbd>H</kbd>
+            </button>
+            <button
+              id="btn-audio"
+              class="icon-btn glass audio-btn"
+              type="button"
+              aria-label="Mute sound"
+              aria-pressed="false"
+              title="Sound on (M)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 9v6h4l5 4V5L9 9H5Z" />
+                <path class="sound-waves" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12" />
+                <path class="sound-mute" d="m16.5 9 5 6M21.5 9l-5 6" />
+              </svg>
+              <span id="audio-label" class="btn-label">Sound</span>
+              <kbd>M</kbd>
+            </button>
+            <button
+              id="btn-graphics"
+              class="icon-btn glass"
+              type="button"
+              aria-label="Graphics settings"
+              title="Graphics settings"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+                <circle cx="16" cy="7" r="2" />
+                <circle cx="8" cy="17" r="2" />
+              </svg>
+              <span class="btn-label">Graphics</span>
+            </button>
+            <button
+              id="btn-lights"
+              class="icon-btn glass"
+              type="button"
+              aria-label="Toggle headlights"
+              aria-pressed="false"
+              title="Headlights (L)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v10.56M4 12.56a8 8 0 0 1 16 0M7.5 18.5a2.5 2.5 0 0 1 5 0" />
+              </svg>
+              <span class="btn-label">Lights</span>
+              <kbd>L</kbd>
+            </button>
+            <button
+              id="btn-guide"
+              class="icon-btn glass"
+              type="button"
+              aria-label="Open controls and trail guide"
+              title="Controls &amp; trail guide (?)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M9.6 9.1a2.5 2.5 0 1 1 4.2 1.8c-.9.8-1.8 1.2-1.8 2.5" />
+                <path d="M12 17.3h.01" />
+              </svg>
+              <span class="btn-label">Guide</span>
+            </button>
+          </nav>
+        </header>
+
+        <div id="water-warning" class="water-warning" role="status" aria-live="polite" hidden>
+          <span class="water-warning-mark" aria-hidden="true">≈</span>
+          <span><b>DEEP WATER</b><small>Hood height exceeded</small></span>
+        </div>
+
+        <div id="fuel-warning" class="system-warning fuel-warning" role="status" aria-live="assertive" hidden>
+          <span class="system-warning-mark" aria-hidden="true">!</span>
+          <b>OUT OF FUEL — WINCH OR RECOVER TO CHECKPOINT</b>
+        </div>
+
+        <div id="service-banner" class="system-warning service-banner" role="status" aria-live="polite" hidden>
+          <span class="system-warning-mark" aria-hidden="true">✓</span>
+          <b>CHECKPOINT SERVICE: REFUELING &amp; REPAIRING</b>
+        </div>
+
+        <aside id="telemetry-panel" class="telemetry-panel glass" aria-label="Input telemetry" hidden>
+          <div class="panel-heading">
+            <span>INPUT TELEMETRY</span>
+            <span class="live-dot">LIVE</span>
+          </div>
+          <div class="meter">
+            <div class="meter-label"><span>Throttle</span><output id="throttle-out">0%</output></div>
+            <div class="meter-track"><i id="throttle-bar"></i></div>
+          </div>
+          <div class="meter">
+            <div class="meter-label"><span>Brake / Reverse</span><output id="brake-out">0%</output></div>
+            <div class="meter-track"><i id="brake-bar" class="brake"></i></div>
+          </div>
+          <div class="meter">
+            <div class="meter-label"><span>Steer <small>L — R</small></span><output id="steer-out">0.00</output></div>
+            <div class="meter-track steer-track">
+              <span class="steer-center"></span>
+              <i id="steer-bar"></i>
+            </div>
+          </div>
+          <div class="wheel-telemetry" aria-label="Per-wheel telemetry">
+            <div class="wheel-head" aria-hidden="true">
+              <span>WHEEL</span><span>CONT</span><span>COMP</span><span>TORQUE</span>
+            </div>
+            <div class="wheel-row" data-wheel="0">
+              <b>FL</b><span class="wheel-contact">—</span><span class="wheel-comp">0%</span><span class="wheel-torque">0</span>
+            </div>
+            <div class="wheel-row" data-wheel="1">
+              <b>FR</b><span class="wheel-contact">—</span><span class="wheel-comp">0%</span><span class="wheel-torque">0</span>
+            </div>
+            <div class="wheel-row" data-wheel="2">
+              <b>RL</b><span class="wheel-contact">—</span><span class="wheel-comp">0%</span><span class="wheel-torque">0</span>
+            </div>
+            <div class="wheel-row" data-wheel="3">
+              <b>RR</b><span class="wheel-contact">—</span><span class="wheel-comp">0%</span><span class="wheel-torque">0</span>
+            </div>
+          </div>
+          <div class="surface-telemetry" aria-label="Surface telemetry">
+            <div class="surface-telemetry-row">
+              <span>SURFACE</span><b id="telemetry-surface">PACKED DIRT</b>
+            </div>
+            <div class="surface-telemetry-row">
+              <span>WATER DEPTH</span><b id="telemetry-water">0.00 m</b>
+            </div>
+            <div class="surface-telemetry-row">
+              <span>ROLLING DRAG</span><b id="telemetry-drag">0.04</b>
+            </div>
+            <div class="surface-telemetry-row">
+              <span>WINCH</span><b id="telemetry-winch">DETACHED</b>
+            </div>
+            <div class="surface-telemetry-row">
+              <span>ANCHOR DIST</span><b id="telemetry-anchor">—</b>
+            </div>
+            <div class="surface-telemetry-row">
+              <span>FUEL</span><b id="telemetry-fuel">100%</b>
+            </div>
+            <div class="surface-telemetry-row">
+              <span>DURABILITY</span><b id="telemetry-durability">100%</b>
+            </div>
+            <div class="surface-telemetry-row">
+              <span>ENGINE</span><b id="telemetry-rpm">750 RPM</b>
+            </div>
+            <div class="surface-telemetry-row">
+              <span>INCLINE</span><b id="telemetry-incline">R 0° · P 0°</b>
+            </div>
+          </div>
+          <div class="telemetry-foot">
+            <span id="telemetry-drivetrain">4H · OPEN DIFFS</span>
+            <span id="physics-state">GROUNDED</span>
+          </div>
+        </aside>
+
+        <section id="winch-pill" class="winch-pill glass" aria-label="Winch recovery" hidden>
+          <div class="winch-head">
+            <span class="winch-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <circle cx="8" cy="12" r="4" />
+                <path d="M12 12h7M16.5 12v4M19 12v3" />
+              </svg>
+            </span>
+            <div class="winch-copy">
+              <b id="winch-title">WINCH READY</b>
+              <small id="winch-hint">Tap/Click a marked tree or rock within 25m to attach winch</small>
+            </div>
+            <span id="winch-distance" class="winch-distance" hidden>0.0 m</span>
+          </div>
+          <div id="winch-actions" class="winch-actions" hidden>
+            <button id="btn-winch-reel" class="winch-btn winch-reel" type="button" aria-pressed="false">
+              <span class="winch-key">HOLD: REEL IN (<kbd>E</kbd>)</span>
+              <span class="winch-touch">HOLD TO REEL</span>
+            </button>
+            <button id="btn-winch-detach" class="winch-btn winch-detach" type="button">
+              DETACH (<kbd>X</kbd>)
+            </button>
+          </div>
+        </section>
+
+        <aside id="setup-panel" class="setup-panel glass" aria-label="4x4 setup">
+          <button
+            id="setup-toggle"
+            class="setup-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="setup-body"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="3.2" />
+              <path d="M12 2.8v2.4M12 18.8v2.4M4 12H1.6M22.4 12H20M5.6 5.6 3.9 3.9M20.1 20.1l-1.7-1.7M18.4 5.6l1.7-1.7M3.9 20.1l1.7-1.7" />
+            </svg>
+            <span>4x4 SETUP</span>
+            <b id="setup-badge">4H</b>
+            <i class="setup-chevron" aria-hidden="true"></i>
+          </button>
+
+          <div class="setup-heading" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="3.2" />
+              <path d="M12 2.8v2.4M12 18.8v2.4M4 12H1.6M22.4 12H20M5.6 5.6 3.9 3.9M20.1 20.1l-1.7-1.7M18.4 5.6l1.7-1.7M3.9 20.1l1.7-1.7" />
+            </svg>
+            <span>4x4 SETUP</span>
+          </div>
+
+          <div id="setup-body" class="setup-body">
+            <div class="setup-block">
+              <span class="setup-label">TRANSFER CASE</span>
+              <div class="mode-select" role="group" aria-label="Transfer case">
+                <button class="mode-btn" type="button" data-mode="2H" aria-pressed="false">2H</button>
+                <button class="mode-btn" type="button" data-mode="4H" aria-pressed="true">4H</button>
+                <button class="mode-btn" type="button" data-mode="4L" aria-pressed="false">4L</button>
+              </div>
+              <p id="mode-caption" class="setup-caption">50 / 50 · 38 KM/H</p>
+            </div>
+
+            <div class="setup-block">
+              <span class="setup-label">DIFFERENTIALS</span>
+              <div class="diff-row">
+                <button id="front-diff" class="diff-btn" type="button" data-diff="front" aria-pressed="false">
+                  <span class="diff-name">FRONT <kbd>F</kbd></span>
+                  <b class="diff-state">OPEN</b>
+                </button>
+                <button id="rear-diff" class="diff-btn" type="button" data-diff="rear" aria-pressed="false">
+                  <span class="diff-name">REAR <kbd>V</kbd></span>
+                  <b class="diff-state">OPEN</b>
+                </button>
+              </div>
+            </div>
+
+            <div class="setup-block">
+              <div class="setup-label-row">
+                <span class="setup-label">TYRE PRESSURE</span>
+                <span id="grip-caption" class="setup-caption">1.87 μ</span>
+              </div>
+              <div class="psi-row">
+                <button id="psi-down" class="psi-btn" type="button" aria-label="Lower tyre pressure">−</button>
+                <div class="psi-readout"><output id="psi-value">28</output><span>PSI</span></div>
+                <button id="psi-up" class="psi-btn" type="button" aria-label="Raise tyre pressure">+</button>
+              </div>
+              <div class="psi-track"><i id="psi-bar"></i></div>
+            </div>
+
+            <div class="setup-foot">
+              <span id="diff-summary">OPEN DIFFS</span>
+              <span class="setup-keys"><kbd>G</kbd> mode · <kbd>[</kbd><kbd>]</kbd> psi</span>
+            </div>
+          </div>
+        </aside>
+
+        <div id="drive-hint" class="drive-hint glass">
+          <span class="hint-desktop"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive · <kbd>SPACE</kbd> handbrake · <kbd>L</kbd> lights · <kbd>G</kbd> range · <kbd>F</kbd><kbd>V</kbd> diffs · <kbd>E</kbd> winch · <kbd>X</kbd> detach · <kbd>H</kbd> telemetry · <kbd>M</kbd> sound</span>
+          <span class="hint-touch">Steer and pedals below · hold HANDBRAKE to lock the rear · tap a marked anchor to winch · hold reel in · tap LIGHTS to toggle beams · gamepad ready</span>
+        </div>
+
+        <section id="water-recovery" class="water-recovery" aria-label="Water recovery" hidden>
+          <div class="water-recovery-card glass-strong">
+            <span class="eyebrow">RIVER RECOVERY</span>
+            <h2>Roof submerged</h2>
+            <p>The Munja is over the cab. Haul the truck back to the last checkpoint.</p>
+            <button id="btn-recover" class="primary-btn" type="button">Recover to Last Checkpoint</button>
+          </div>
+        </section>
+
+        <section id="orientation-guard" class="orientation-guard" aria-hidden="true">
+          <div class="rotate-card glass-strong">
+            <div class="rotate-device">
+              <span class="rotate-phone"></span>
+              <span class="rotate-arrow">↻</span>
+            </div>
+            <p class="eyebrow">BETTER IN LANDSCAPE</p>
+            <h2>Turn your phone sideways</h2>
+            <p>The trail is built for a wide view. Rotate for the best driving experience.</p>
+            <button id="btn-continue-portrait" class="primary-btn" type="button">Continue Anyway</button>
+          </div>
+        </section>
+
+        <section id="touch-controls" class="touch-controls" aria-label="Touch driving controls">
+          <div class="steer-zone">
+            <span class="control-caption">STEER</span>
+            <div class="steer-pads">
+              <button class="steer-pad glass" data-steer="-1" type="button" aria-label="Steer left">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" /></svg>
+              </button>
+              <button class="steer-pad glass" data-steer="1" type="button" aria-label="Steer right">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+              </button>
+            </div>
+            <button
+              id="btn-handbrake"
+              class="handbrake-btn glass"
+              type="button"
+              aria-label="Hold handbrake"
+              aria-pressed="false"
+            >
+              <span class="handbrake-mark" aria-hidden="true">P</span>
+              <span class="handbrake-label">HANDBRAKE</span>
+              <kbd>SPACE</kbd>
+            </button>
+          </div>
+
+          <div class="pedal-zone">
+            <div class="pedal-wrap">
+              <span class="control-caption">BRAKE</span>
+              <button class="touch-pedal brake-pedal" data-pedal="brake" type="button" aria-label="Progressive brake pedal">
+                <span class="pedal-fill"></span>
+                <span class="pedal-grip"></span>
+                <span class="pedal-label">BRK</span>
+              </button>
+            </div>
+            <div class="pedal-wrap">
+              <span class="control-caption">GAS</span>
+              <button class="touch-pedal gas-pedal" data-pedal="throttle" type="button" aria-label="Progressive throttle pedal">
+                <span class="pedal-fill"></span>
+                <span class="pedal-grip"></span>
+                <span class="pedal-label">GAS</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section id="title-screen" class="menu-overlay title-screen" aria-labelledby="title-heading">
+        <div class="title-card glass-strong">
+          <header class="title-head">
+            <span class="eyebrow">TRAILHEAD CAMP · MUNJA TRAIL</span>
+            <h1 id="title-heading">
+              <span>LOW RANGE</span>
+              <small>OFFROAD 4x4</small>
+            </h1>
+            <p class="title-lede">
+              A five-stage expedition over river fords, mud ruts and granite
+              ledges. Pick your paint, choose a render budget, then drive the
+              Munja Trail.
+            </p>
+          </header>
+
+          <div class="title-config">
+            <section class="config-block" aria-labelledby="paint-label">
+              <div class="config-heading">
+                <span id="paint-label">RIG PAINT</span>
+                <b>01</b>
+              </div>
+              <div class="paint-swatches" role="group" aria-label="Rig paint colour">
+                <button class="paint-swatch" type="button" data-paint="olive" aria-pressed="true">
+                  <i class="paint-chip" style="--paint: #2d3e2b" aria-hidden="true"></i>
+                  <span>Olive Drab</span>
+                </button>
+                <button class="paint-swatch" type="button" data-paint="tan" aria-pressed="false">
+                  <i class="paint-chip" style="--paint: #a18458" aria-hidden="true"></i>
+                  <span>Desert Tan</span>
+                </button>
+                <button class="paint-swatch" type="button" data-paint="charcoal" aria-pressed="false">
+                  <i class="paint-chip" style="--paint: #41484d" aria-hidden="true"></i>
+                  <span>Slate Charcoal</span>
+                </button>
+              </div>
+            </section>
+
+            <section class="config-block" aria-labelledby="quality-label">
+              <div class="config-heading">
+                <span id="quality-label">GRAPHICS PRESET</span>
+                <b>02</b>
+              </div>
+              <div class="quality-toggle" role="group" aria-label="Graphics quality">
+                <button class="quality-btn" type="button" data-quality="AUTO" aria-pressed="true">AUTO</button>
+                <button class="quality-btn" type="button" data-quality="LOW" aria-pressed="false">LOW</button>
+                <button class="quality-btn" type="button" data-quality="HIGH" aria-pressed="false">HIGH</button>
+              </div>
+              <p id="title-quality-note" class="config-note">Loading the device-tuned preset…</p>
+            </section>
+          </div>
+
+          <button id="btn-start-trail" class="primary-btn title-cta" type="button">
+            <span>DRIVE TRAIL</span>
+            <small>UNLOCK ENGINE · START RUN CLOCK</small>
+          </button>
+
+          <footer class="title-foot">
+            <span>KEYBOARD · TOUCH · GAMEPAD</span>
+            <span id="title-device">CONTROLS READY</span>
+          </footer>
+        </div>
+      </section>
+
+      <section id="summit-modal" class="menu-overlay sheet-overlay" role="dialog" aria-modal="true" aria-labelledby="summit-title" hidden>
+        <div class="menu-card summit-card glass-strong">
+          <header class="menu-card-head">
+            <div>
+              <span class="eyebrow">CP 5/5 · LOOKOUT SUMMIT</span>
+              <h2 id="summit-title">Summit Reached</h2>
+            </div>
+            <span class="summit-mark" aria-hidden="true">▲</span>
+          </header>
+          <p class="menu-lede">
+            The Munja Trail is behind you. The run clock is paused while you
+            review the rig.
+          </p>
+          <div class="summit-stats">
+            <div class="summit-stat">
+              <span>TRAIL TIME</span>
+              <b id="summit-time">00:00</b>
+            </div>
+            <div class="summit-stat">
+              <span>WINCH RECOVERIES</span>
+              <b id="summit-winch">0</b>
+            </div>
+            <div class="summit-stat">
+              <span>FUEL REMAINING</span>
+              <b id="summit-fuel">100%</b>
+            </div>
+            <div class="summit-stat">
+              <span>RIG INTEGRITY</span>
+              <b id="summit-health">100%</b>
+            </div>
+          </div>
+          <div class="menu-actions">
+            <button id="btn-free-roam" class="menu-btn" type="button">FREE ROAM</button>
+            <button id="btn-restart-trail" class="primary-btn" type="button">RESTART TRAIL</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="guide-modal" class="menu-overlay sheet-overlay" role="dialog" aria-modal="true" aria-labelledby="guide-title" hidden>
+        <div class="menu-card guide-card glass-strong">
+          <header class="menu-card-head">
+            <div>
+              <span class="eyebrow">QUICK REFERENCE</span>
+              <h2 id="guide-title">Controls &amp; Trail Guide</h2>
+            </div>
+            <button id="btn-close-guide" class="menu-close" type="button" aria-label="Close controls guide">×</button>
+          </header>
+          <div class="guide-grid">
+            <section class="guide-group">
+              <h3>KEYBOARD</h3>
+              <div class="control-row"><span>Drive / steer</span><kbd>W A S D</kbd></div>
+              <div class="control-row"><span>Handbrake</span><kbd>SPACE</kbd></div>
+              <div class="control-row"><span>Headlights</span><kbd>L</kbd></div>
+              <div class="control-row"><span>Transfer case</span><kbd>G</kbd></div>
+              <div class="control-row"><span>Direct range</span><kbd>1 2 3</kbd></div>
+              <div class="control-row"><span>Diff locks</span><kbd>F V</kbd></div>
+              <div class="control-row"><span>Tyre pressure</span><kbd>[ ]</kbd></div>
+              <div class="control-row"><span>Winch reel / detach</span><kbd>E X</kbd></div>
+              <div class="control-row"><span>Reset / telemetry</span><kbd>R H</kbd></div>
+              <div class="control-row"><span>Mute / guide</span><kbd>M ?</kbd></div>
+            </section>
+
+            <section class="guide-group">
+              <h3>TOUCH</h3>
+              <p>Left pads steer. Hold the HANDBRAKE button to lock the rear axle and swing the tail, or to park on a grade. Hold the BRK and GAS pedals for progressive braking and throttle. Tap a marked tree or rock to attach the winch, then hold the reel button.</p>
+              <p>Open the 4x4 SETUP drawer for range, lockers and tyre pressure. Drag the scenery to orbit the camera; pinch to zoom.</p>
+              <p class="guide-callout">Portrait phones show a rotate prompt — landscape gives the clearest view of ledges and water.</p>
+            </section>
+
+            <section class="guide-group">
+              <h3>GAMEPAD</h3>
+              <div class="control-row"><span>Throttle</span><kbd>RT</kbd></div>
+              <div class="control-row"><span>Brake / reverse</span><kbd>LT</kbd></div>
+              <div class="control-row"><span>Steer</span><kbd>Left stick</kbd></div>
+              <div class="control-row"><span>Handbrake</span><kbd>B</kbd></div>
+              <div class="control-row"><span>Winch reel</span><kbd>A</kbd></div>
+              <div class="control-row"><span>Cycle range</span><kbd>Y</kbd></div>
+              <p class="guide-callout">Standard HTML5 mapping. Keyboard and touch stay active while a controller is connected.</p>
+            </section>
+          </div>
+
+          <section class="trail-tips">
+            <h3>OFF-ROAD NOTES</h3>
+            <ul>
+              <li><b>4L + 12 PSI + Diff Locks</b> is the climbing recipe. Drop pressure for grip, then lock both axles when a wheel lifts.</li>
+              <li><b>Momentum, not throttle,</b> clears mud. Ease off when the tyres spin — wheelspin digs the ruts deeper.</li>
+              <li><b>Winch early.</b> Pick a marked anchor inside 25 m, attach, then reel while the wheels help.</li>
+              <li><b>Service at checkpoints.</b> Stop inside a gate to refuel and repair before the granite ridge.</li>
+            </ul>
+          </section>
+        </div>
+      </section>
+
+      <section id="graphics-modal" class="menu-overlay sheet-overlay" role="dialog" aria-modal="true" aria-labelledby="graphics-title" hidden>
+        <div class="menu-card graphics-card glass-strong">
+          <header class="menu-card-head">
+            <div>
+              <span class="eyebrow">RENDER SETTINGS</span>
+              <h2 id="graphics-title">Graphics Quality</h2>
+            </div>
+            <button id="btn-close-graphics" class="menu-close" type="button" aria-label="Close graphics settings">×</button>
+          </header>
+          <p class="menu-lede">
+            Switch budgets live without reloading the trail. Shadow maps,
+            resolution and tyre-spray particles update immediately.
+          </p>
+          <div class="quality-cards" role="group" aria-label="Graphics quality preset">
+            <button class="quality-card" type="button" data-quality="AUTO" aria-pressed="true">
+              <span class="quality-name">AUTO</span>
+              <b>Device tuned</b>
+              <small>Desktop 2.0 DPR / 2048px · Phone 1.5 DPR / 1024px. 90–250 particles.</small>
+            </button>
+            <button class="quality-card" type="button" data-quality="LOW" aria-pressed="false">
+              <span class="quality-name">LOW</span>
+              <b>Battery saver</b>
+              <small>1.0 DPR, no shadow pass, contact blob and 45 active particles.</small>
+            </button>
+            <button class="quality-card" type="button" data-quality="HIGH" aria-pressed="false">
+              <span class="quality-name">HIGH</span>
+              <b>Flagship</b>
+              <small>2.0 DPR, soft 2048px shadows and the full 300-particle pool.</small>
+            </button>
+          </div>
+          <p id="graphics-note" class="config-note">Preset details loading…</p>
+          <div class="graphics-foot">
+            <span id="graphics-device">DEVICE</span>
+            <button class="menu-btn" type="button" data-close-graphics>DONE</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
