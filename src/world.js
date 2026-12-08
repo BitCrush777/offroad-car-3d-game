@@ -138,7 +138,11 @@ export class World {
     uniforms.mieCoefficient.value = p.mieCoefficient;
     uniforms.mieDirectionalG.value = p.mieDirectionalG;
     uniforms.sunPosition.value.copy(this.sunDirection);
-    uniforms.exposure.value = p.exposure;
+    // Sky shader doesn't have exposure; use cloud params for variety
+    uniforms.cloudCoverage.value = 0.35;
+    uniforms.cloudDensity.value = 0.35;
+    uniforms.cloudElevation.value = 0.5;
+    uniforms.showSunDisc.value = 1;
   }
 
   /** Build IBL environment map from sky + ground for PBR reflections. */
